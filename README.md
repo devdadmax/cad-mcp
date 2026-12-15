@@ -208,7 +208,8 @@ npm run test:e2e    # Playwright against wrangler dev on port 8801
   approves, denies with a reason, edits a proposal, watches a competing proposal go stale, toggles the
   scenario and uses the connect page.
 
-On a local dev run (Linux, Node 22) the suite was 84 Vitest tests and 7 Playwright tests, all passing.
+On a local dev run (Linux, Node 22) the suite was 84 Vitest tests (61 unit, 23 integration) and 7 Playwright
+tests, all passing.
 CI (`.github/workflows/ci.yml`) runs lint, typecheck and all three test layers on every push and pull
 request.
 
@@ -240,6 +241,9 @@ request.
 - No real authentication. Agent names are self-reported, and dispatcher actions are open unless
   `DISPATCHER_TOKEN` is set, which is a single shared secret rather than per-dispatcher accounts.
   Anyone who knows a board's id can open its dispatcher view.
+- The guarantee that agents cannot change the board holds for the MCP surface. An agent that can also
+  make arbitrary HTTP requests could call the dispatcher API directly unless `DISPATCHER_TOKEN` is set
+  and kept from it.
 - The shared `demo` board is shared: any visitor can approve anything on it. Private boards rely on an
   unguessable id.
 - Recommendations consider unit kind and distance only; no staffing, coverage or mutual aid.
