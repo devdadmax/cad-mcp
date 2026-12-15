@@ -1,0 +1,3 @@
+# Copy to .dev.vars for local development. .dev.vars is git-ignored.
+# When set, approving, denying and board controls require "Authorization: Bearer <token>".
+# DISPATCHER_TOKEN=change-me
