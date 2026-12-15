@@ -53,7 +53,7 @@ export function formatAddress(point: Point): string {
 }
 
 function blockNumber(km: number): number {
-  return Math.max(100, Math.round(km * 10) * 10);
+  return Math.max(10, Math.round(km * 10) * 10);
 }
 
 const ADDRESS_PATTERN = /^\s*(\d{1,5})\s+([a-z0-9]+)\s+(st|street|ave|avenue)\b/i;
