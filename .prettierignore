@@ -1,0 +1,8 @@
+node_modules/
+public/build/
+worker-configuration.d.ts
+package-lock.json
+coverage/
+test-results/
+playwright-report/
+.wrangler/

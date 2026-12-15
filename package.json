@@ -1,0 +1,42 @@
+{
+  "name": "cad-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@modelcontextprotocol/server": "^2.4.0",
+    "agents": "^0.36.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.11.3",
+    "@eslint/js": "^10.0.1",
+    "@modelcontextprotocol/client": "^2.4.0",
+    "@playwright/test": "^1.66.0",
+    "@types/node": "^22.20.8",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.3",
+    "typescript": "~6.0",
+    "typescript-eslint": "^8.76.0",
+    "vitest": "^4.1.12",
+    "wrangler": "^4.173.1"
+  },
+  "description": "A simulated computer-aided dispatch board that AI agents operate over MCP, with every write held for human approval.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build:ui": "esbuild src/ui/app.ts --bundle --format=esm --target=es2022 --minify --sourcemap --outfile=public/build/app.js",
+    "dev": "wrangler dev --port 8801 --inspector-port 8802",
+    "typecheck": "wrangler types --check && tsc -p . && tsc -p src/ui && tsc -p e2e",
+    "lint": "eslint . && prettier --check .",
+    "format": "prettier --write .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "check": "npm run lint && npm run typecheck && npm test && npm run test:e2e"
+  }
+}

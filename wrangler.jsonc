@@ -1,0 +1,32 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "cad-mcp",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "build": {
+    "command": "npm run build:ui",
+  },
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "html_handling": "drop-trailing-slash",
+    // The MCP endpoint and the board API are handled by the Worker; everything else is static.
+    "run_worker_first": ["/mcp", "/boards/*", "/api/*"],
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "BOARDS", "class_name": "BoardObject" }],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["BoardObject"] }],
+  "vars": {
+    // Seconds a proposal waits for a dispatcher before it expires.
+    "PROPOSAL_TTL_SECONDS": "300",
+    // MCP requests per minute per client address, per board.
+    "MCP_RATE_LIMIT_PER_MINUTE": "120",
+    // Real milliseconds per simulated minute; controls how fast units travel and clear.
+    "SIM_MS_PER_MINUTE": "4000",
+    // Average seconds between generated calls while a scenario runs.
+    "SCENARIO_INTERVAL_SECONDS": "45",
+  },
+  "observability": { "enabled": true },
+}
