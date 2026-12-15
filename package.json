@@ -29,7 +29,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "build:ui": "esbuild src/ui/app.ts --bundle --format=esm --target=es2022 --minify --sourcemap --outfile=public/build/app.js",
+    "build:ui": "esbuild src/ui/app.ts src/ui/try.ts --bundle --format=esm --target=es2022 --minify --sourcemap --outdir=public/build",
     "dev": "wrangler dev --port 8801 --inspector-port 8802",
     "typecheck": "wrangler types --check && tsc -p . && tsc -p src/ui && tsc -p e2e",
     "lint": "eslint . && prettier --check .",

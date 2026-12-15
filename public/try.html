@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Connect an agent to CAD-MCP</title>
+    <meta
+      name="description"
+      content="Connect an MCP client to a simulated dispatch board with a human approval queue."
+    />
+    <link rel="stylesheet" href="/styles.css" />
+    <script type="module" src="/build/try.js"></script>
+  </head>
+  <body class="page">
+    <main class="doc">
+      <p><a href="/">Back to the dispatcher view</a></p>
+      <h1>Connect an agent</h1>
+      <p>
+        CAD-MCP is a simulated computer-aided dispatch board. Point any MCP client at it. Read tools answer immediately.
+        Write tools file a proposal that waits in the dispatcher's approval queue, so open the dispatcher view in
+        another tab and decide for yourself.
+      </p>
+      <p class="note">Everything here is simulated: a fictional town, fictional units and made-up calls.</p>
+
+      <h2>1. Pick a board</h2>
+      <p>
+        The shared <code>demo</code> board is open to everyone. For a quiet board of your own, open a private one; its
+        address is the only key.
+      </p>
+      <p>
+        <button class="btn" type="button" data-new-board>Open a private board</button>
+        <span data-board-label>Using the shared <code>demo</code> board.</span>
+      </p>
+
+      <h2>2. Add the server</h2>
+      <p>
+        The endpoint speaks streamable HTTP and is stateless. Name your agent with the <code>X-Agent-Name</code> header
+        so the dispatcher knows who is asking.
+      </p>
+      <h3>Claude Code</h3>
+      <pre><code data-snippet="claude"></code></pre>
+      <h3>JSON config (Claude Desktop, Cursor and similar clients)</h3>
+      <pre><code data-snippet="json"></code></pre>
+      <h3>Raw JSON-RPC</h3>
+      <pre><code data-snippet="curl"></code></pre>
+
+      <h2>3. Ask it to work the board</h2>
+      <p>
+        For example: "Look at the open incidents on the dispatch board and propose units for the highest priority one."
+      </p>
+      <p>
+        Then approve, edit or deny the proposal in the <a data-dispatcher-link href="/">dispatcher view</a>. Ask the
+        agent to check <code>get_proposal</code> afterwards; denial reasons go back to it.
+      </p>
+
+      <h2>Tools</h2>
+      <table class="tools">
+        <thead>
+          <tr>
+            <th scope="col">Tool</th>
+            <th scope="col">Effect</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>
+              <code>get_board</code>, <code>list_incidents</code>, <code>get_incident</code>, <code>list_units</code>
+            </td>
+            <td>Read the board</td>
+          </tr>
+          <tr>
+            <td><code>recommend_units</code></td>
+            <td>Closest available unit for each open slot in the response plan</td>
+          </tr>
+          <tr>
+            <td><code>list_call_types</code></td>
+            <td>Call types and their response plans</td>
+          </tr>
+          <tr>
+            <td><code>list_proposals</code>, <code>get_proposal</code>, <code>get_audit_log</code></td>
+            <td>See decisions and the audit trail</td>
+          </tr>
+          <tr>
+            <td>
+              <code>create_incident</code>, <code>assign_unit</code>, <code>change_priority</code>,
+              <code>add_narrative</code>, <code>set_unit_status</code>, <code>close_incident</code>
+            </td>
+            <td>File a proposal for the dispatcher. Never changes the board directly.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2>Limits</h2>
+      <ul>
+        <li>MCP requests are rate limited per client address and board.</li>
+        <li>Each agent can have 10 proposals waiting, and a board holds 25.</li>
+        <li>Proposals expire after five minutes without a decision.</li>
+      </ul>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>CAD-MCP dispatcher</title>
+    <meta
+      name="description"
+      content="A simulated dispatch board where AI agents propose and a human dispatcher decides."
+    />
+    <link rel="stylesheet" href="/styles.css" />
+    <script type="module" src="/build/app.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#queue-h">Skip to approval queue</a>
+    <header class="top">
+      <div class="brand">
+        <span class="brand__mark" aria-hidden="true">MCP</span>
+        <div>
+          <h1>CAD-MCP <span class="brand__board" data-board-name>demo</span></h1>
+          <p class="brand__sub">Simulated dispatch. Agents propose, you decide.</p>
+        </div>
+      </div>
+      <div class="controls">
+        <label class="field field--inline">
+          <span>Dispatcher</span>
+          <input data-dispatcher type="text" maxlength="40" autocomplete="off" value="Dispatcher" />
+        </label>
+        <button class="btn" type="button" data-scenario aria-pressed="false">Start scenario</button>
+        <button class="btn btn--ghost" type="button" data-reset>New shift</button>
+        <a class="btn btn--ghost" href="/try">Connect an agent</a>
+        <span class="conn" data-conn data-state="connecting">Connecting</span>
+      </div>
+    </header>
+
+    <main class="console">
+      <section class="panel panel--queue" aria-labelledby="queue-h">
+        <h2 id="queue-h">Approval queue <span class="count" data-queue-count>0</span></h2>
+        <p class="hint">Nothing an agent proposes touches the board until you approve it.</p>
+        <ol class="queue" data-queue aria-label="Pending proposals"></ol>
+        <p class="empty" data-queue-empty>Queue clear. Waiting for an agent.</p>
+        <h3 class="subhead" data-decided-heading hidden>Recent decisions</h3>
+        <ol class="decided" data-decided></ol>
+      </section>
+
+      <section class="panel panel--incidents" aria-labelledby="incidents-h">
+        <h2 id="incidents-h">Incidents <span class="count" data-incident-count>0</span></h2>
+        <ol class="incidents" data-incidents></ol>
+        <p class="empty" data-incidents-empty>No open incidents.</p>
+      </section>
+
+      <section class="panel panel--units" aria-labelledby="units-h">
+        <h2 id="units-h">Units</h2>
+        <ul class="units" data-units></ul>
+        <p class="key">AVL available · ENR en route · ONS on scene · OOS out of service</p>
+      </section>
+
+      <section class="panel panel--audit" aria-labelledby="audit-h">
+        <h2 id="audit-h">Audit timeline</h2>
+        <div role="log" aria-live="off" aria-label="Audit log, newest first">
+          <ol class="audit" data-audit></ol>
+        </div>
+      </section>
+    </main>
+
+    <footer class="foot">
+      <span>MCP endpoint for this board:</span>
+      <code data-mcp-url></code>
+      <button class="btn btn--small btn--ghost" type="button" data-copy-mcp>Copy</button>
+      <noscript><p>The dispatcher view needs JavaScript.</p></noscript>
+    </footer>
+
+    <p class="visually-hidden" role="status" data-status></p>
+  </body>
+</html>
