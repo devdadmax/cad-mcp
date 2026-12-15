@@ -24,5 +24,5 @@ export default tseslint.config(
     },
   },
   { files: ['src/ui/**/*.ts', 'public/**/*.js'], languageOptions: { globals: globals.browser } },
-  { files: ['e2e/**/*.ts', 'scripts/**', '*.config.*'], languageOptions: { globals: globals.node } },
+  { files: ['e2e/**/*.ts', '*.config.*'], languageOptions: { globals: globals.node } },
 );
