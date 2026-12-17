@@ -1,0 +1,4 @@
+# Boards are private; only the landing and connect pages are meant to be indexed.
+User-agent: *
+Disallow: /boards/
+Disallow: /api/
