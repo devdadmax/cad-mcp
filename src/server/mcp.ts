@@ -9,7 +9,7 @@ import { commandSchema, prioritySchema, reasonSchema, unitStatusSchema } from '.
 import type { AgentBoardPort } from './port';
 
 export const SERVER_NAME = 'cad-mcp';
-export const SERVER_VERSION = '0.1.0';
+export const SERVER_VERSION = '0.2.0';
 
 const INSTRUCTIONS = `You are connected to a simulated computer-aided dispatch (CAD) board for a fictional town.
 Read tools return the live board. Write tools never change the board: each one files a proposal that a human dispatcher approves, edits or denies.
