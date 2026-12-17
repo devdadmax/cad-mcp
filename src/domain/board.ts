@@ -6,6 +6,7 @@ import { DEFAULT_SETTINGS, generateCall, nextCallDelay, seedUnits } from './scen
 import { commandSchema } from './schema';
 import type {
   Actor,
+  ScenarioPause,
   AuditAction,
   AuditEntry,
   BoardSettings,
@@ -71,7 +72,7 @@ export class Board {
       units: seedUnits(now),
       incidents: [],
       proposals: [],
-      scenario: { running: false, nextCallAt: null, rngState: seed },
+      scenario: { running: false, nextCallAt: null, rngState: seed, pausedFor: null },
       settings: { ...DEFAULT_SETTINGS, ...settings },
     });
     if (resetBy) board.log(now, resetBy, 'board.reset', 'board reset for a new shift', {});
@@ -405,18 +406,56 @@ export class Board {
   // --------------------------------------------------------------- simulation
 
   startScenario(now: number): void {
-    if (this.state.scenario.running) return;
-    this.state.scenario.running = true;
-    this.state.scenario.nextCallAt = now + Math.min(5_000, this.state.settings.scenarioIntervalMs);
-    this.log(now, SYSTEM_SCENARIO, 'scenario.started', 'scenario started', {});
+    const scenario = this.state.scenario;
+    if (scenario.running) return;
+    const resumed = scenario.pausedFor === 'no-dispatcher';
+    scenario.running = true;
+    scenario.pausedFor = null;
+    scenario.nextCallAt = now + Math.min(5_000, this.state.settings.scenarioIntervalMs);
+    this.log(
+      now,
+      SYSTEM_SCENARIO,
+      'scenario.started',
+      resumed ? 'scenario resumed: a dispatcher is connected' : 'scenario started',
+      {},
+    );
     this.touch();
   }
 
   stopScenario(now: number): void {
-    if (!this.state.scenario.running) return;
-    this.state.scenario.running = false;
-    this.state.scenario.nextCallAt = null;
+    const scenario = this.state.scenario;
+    if (!scenario.running) {
+      // Stopping by hand clears a pause, so the generator stays off until someone starts it.
+      if (scenario.pausedFor) {
+        scenario.pausedFor = null;
+        this.touch();
+      }
+      return;
+    }
+    scenario.running = false;
+    scenario.nextCallAt = null;
     this.log(now, SYSTEM_SCENARIO, 'scenario.stopped', 'scenario stopped', {});
+    this.touch();
+  }
+
+  /**
+   * Stops the generator on the board's own initiative. A pause for want of a
+   * dispatcher ends by itself when one connects; an idle pause needs a person
+   * to press start again.
+   */
+  pauseScenario(now: number, why: ScenarioPause): void {
+    const scenario = this.state.scenario;
+    if (!scenario.running) return;
+    scenario.running = false;
+    scenario.nextCallAt = null;
+    scenario.pausedFor = why;
+    this.log(
+      now,
+      SYSTEM_SCENARIO,
+      'scenario.paused',
+      why === 'idle' ? 'scenario paused: no dispatcher or agent activity' : 'scenario paused: no dispatcher connected',
+      {},
+    );
     this.touch();
   }
 
@@ -446,8 +485,9 @@ export class Board {
     const scenario = this.state.scenario;
     if (scenario.running && scenario.nextCallAt !== null && now >= scenario.nextCallAt) {
       const rng = new Rng(scenario.rngState);
-      const unstaffed = this.state.incidents.filter((i) => i.status === 'open' && i.units.length === 0).length;
-      if (unstaffed < this.state.settings.maxUnstaffedIncidents) {
+      const open = this.state.incidents.filter((i) => i.status === 'open');
+      const unstaffed = open.filter((i) => i.units.length === 0).length;
+      if (unstaffed < this.state.settings.maxUnstaffedIncidents && open.length < this.state.settings.maxOpenIncidents) {
         this.apply(generateCall(rng), SYSTEM_SCENARIO, now);
       }
       scenario.nextCallAt = now + nextCallDelay(rng, this.state.settings.scenarioIntervalMs);

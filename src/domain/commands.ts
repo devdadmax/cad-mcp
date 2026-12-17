@@ -34,6 +34,10 @@ export function validateCommand(state: BoardState, command: Command): string | n
       if (!geocode(command.address)) {
         return `Address "${command.address}" is not on the town grid. Use "<number> <Street> St" (Alder..Linden) or "<number> <1st..12th> Ave".`;
       }
+      const open = state.incidents.filter((i) => i.status === 'open').length;
+      if (open >= state.settings.maxOpenIncidents) {
+        return `The board already has ${open} open incidents, the most it holds. Close some first.`;
+      }
       return null;
     }
     case 'assign_unit': {
@@ -56,6 +60,9 @@ export function validateCommand(state: BoardState, command: Command): string | n
       const text = command.text.trim();
       if (!text) return 'Narrative text is empty.';
       if (text.length > MAX_NARRATIVE_LENGTH) return `Narrative text is over ${MAX_NARRATIVE_LENGTH} characters.`;
+      if (incident.narrative.length >= state.settings.maxNarrativeEntries) {
+        return `Incident ${incident.id} already has ${incident.narrative.length} narrative entries, the most it holds.`;
+      }
       return null;
     }
     case 'set_unit_status': {

@@ -66,7 +66,7 @@ describe('scenario generator', () => {
 
   it('only generates calls at valid grid addresses with known call types', () => {
     const rng = new Rng(5);
-    const board = emptyBoard();
+    const board = emptyBoard({ maxOpenIncidents: 1_000 });
     for (let i = 0; i < 200; i++) {
       board.apply(generateCall(rng), SYSTEM, T0);
     }
@@ -95,6 +95,42 @@ describe('scenario generator', () => {
     board.startScenario(T0);
     for (let t = T0; t < T0 + 60_000; t += 500) board.tick(t);
     expect(board.state.incidents.filter((i) => i.status === 'open')).toHaveLength(2);
+  });
+
+  it('holds off while the board is at its open-incident cap', () => {
+    const board = emptyBoard({ scenarioIntervalMs: 1_000, maxUnstaffedIncidents: 99, maxOpenIncidents: 3 });
+    board.startScenario(T0);
+    for (let t = T0; t < T0 + 60_000; t += 500) board.tick(t);
+    expect(board.state.incidents.filter((i) => i.status === 'open')).toHaveLength(3);
+  });
+
+  it('pauses itself and resumes after a pause for want of a dispatcher', () => {
+    const board = emptyBoard({ scenarioIntervalMs: 10_000 });
+    board.startScenario(T0);
+    board.pauseScenario(T0 + 1_000, 'no-dispatcher');
+    expect(board.state.scenario).toMatchObject({ running: false, nextCallAt: null, pausedFor: 'no-dispatcher' });
+    expect(board.nextWakeAt()).toBeNull();
+    board.tick(T0 + 600_000);
+    expect(board.state.incidents).toHaveLength(0);
+
+    board.startScenario(T0 + 700_000);
+    expect(board.state.scenario).toMatchObject({ running: true, pausedFor: null });
+    expect(board.drainAudit().map((e) => e.summary)).toEqual([
+      'scenario started',
+      'scenario paused: no dispatcher connected',
+      'scenario resumed: a dispatcher is connected',
+    ]);
+  });
+
+  it('records an idle pause, and a manual stop clears it', () => {
+    const board = emptyBoard();
+    board.startScenario(T0);
+    board.pauseScenario(T0 + 1_000, 'idle');
+    board.pauseScenario(T0 + 2_000, 'no-dispatcher');
+    expect(board.state.scenario.pausedFor).toBe('idle');
+    board.stopScenario(T0 + 3_000);
+    expect(board.state.scenario.pausedFor).toBeNull();
+    expect(board.drainAudit().map((e) => e.action)).toEqual(['scenario.started', 'scenario.paused']);
   });
 });
 

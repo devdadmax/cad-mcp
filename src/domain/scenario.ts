@@ -42,6 +42,8 @@ export const DEFAULT_SETTINGS: BoardSettings = {
   msPerSimMinute: 4_000,
   scenarioIntervalMs: 45_000,
   maxUnstaffedIncidents: 6,
+  maxOpenIncidents: 40,
+  maxNarrativeEntries: 100,
 };
 
 /** Relative call frequency. Low-acuity calls dominate, as they do on a real floor. */

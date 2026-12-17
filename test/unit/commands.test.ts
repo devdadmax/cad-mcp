@@ -72,6 +72,27 @@ describe('validateCommand', () => {
   });
 });
 
+describe('size limits', () => {
+  it('refuses new incidents once the board is at its open-incident cap', () => {
+    const board = emptyBoard({ maxOpenIncidents: 2 });
+    addIncident(board, 'FALL', '300 Cedar St');
+    addIncident(board, 'FALL', '400 Cedar St');
+    expect(
+      validateCommand(board.state, { type: 'create_incident', callType: 'FALL', address: '500 Cedar St' }),
+    ).toMatch(/2 open incidents/);
+  });
+
+  it('refuses agent notes once a narrative is full', () => {
+    const board = emptyBoard({ maxNarrativeEntries: 3 });
+    const id = addIncident(board, 'FALL', '300 Cedar St');
+    const note = { type: 'add_narrative', incidentId: id, text: 'Caller called back.' } as const;
+    board.apply(note, SYSTEM, T0);
+    expect(validateCommand(board.state, note)).toBeNull();
+    board.apply(note, SYSTEM, T0);
+    expect(validateCommand(board.state, note)).toMatch(/3 narrative entries/);
+  });
+});
+
 describe('editCommand', () => {
   it('changes whitelisted fields only', () => {
     const command = { type: 'assign_unit' as const, incidentId: 'INC-0001', unitId: 'M4' };

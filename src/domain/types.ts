@@ -113,6 +113,7 @@ export type AuditAction =
   | 'board.changed'
   | 'scenario.started'
   | 'scenario.stopped'
+  | 'scenario.paused'
   | 'board.reset';
 
 export interface AuditEntry {
@@ -137,12 +138,25 @@ export interface BoardSettings {
   scenarioIntervalMs: number;
   /** The generator holds off while this many incidents have no units. */
   maxUnstaffedIncidents: number;
+  /** New incidents are refused while this many are open. */
+  maxOpenIncidents: number;
+  /** Agent notes are refused once an incident's narrative has this many entries. */
+  maxNarrativeEntries: number;
 }
+
+/**
+ * Why the scenario generator stopped on its own: nobody had the dispatcher view
+ * open, or nobody had done anything for a while. A board that nobody watches
+ * should not keep generating calls (and waking its Durable Object) forever.
+ */
+export type ScenarioPause = 'no-dispatcher' | 'idle';
 
 export interface ScenarioState {
   running: boolean;
   nextCallAt: number | null;
   rngState: number;
+  /** Set when the generator paused itself; null when it is running or was stopped by hand. */
+  pausedFor: ScenarioPause | null;
 }
 
 export interface BoardState {
