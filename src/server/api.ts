@@ -1,8 +1,9 @@
 import { z } from 'zod';
 import type { BoardErrorCode } from '../domain/board';
-import type { AppEnv } from './config';
 import type { BoardObject } from './board-object';
+import { newBoardId, quotaFromEnv, type AppEnv } from './config';
 import type { Result } from './port';
+import { boardStub, quotaStub } from './stubs';
 
 const STATUS: Record<BoardErrorCode, number> = { not_found: 404, invalid: 422, conflict: 409, limit: 429 };
 
@@ -27,11 +28,16 @@ function fromResult<T>(result: Result<T>): Response {
   return result.ok ? json(result.value) : json({ error: result.code, message: result.message }, STATUS[result.code]);
 }
 
+// Requiring a JSON content type keeps plain cross-site form posts away from every POST route: a
+// cross-origin JSON request needs a CORS preflight, which this API never grants.
+function notJson(request: Request): Response | null {
+  if (request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) return null;
+  return json({ error: 'invalid', message: 'Send a JSON body with Content-Type: application/json.' }, 415);
+}
+
 async function readJson<T>(request: Request, schema: z.ZodType<T>): Promise<T | Response> {
-  // Requiring a JSON content type keeps plain cross-site form posts from reaching decision endpoints.
-  if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) {
-    return json({ error: 'invalid', message: 'Send a JSON body with Content-Type: application/json.' }, 415);
-  }
+  const refused = notJson(request);
+  if (refused) return refused;
   let body: unknown;
   try {
     body = await request.json();
@@ -63,6 +69,43 @@ function timingSafeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
+/** Clients are counted by a hash of their address and the day, never the address itself. */
+async function clientKey(address: string, day: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${day}|${address}`));
+  return Array.from(new Uint8Array(digest).slice(0, 16), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/**
+ * POST /api/boards: creates a private board with a server-generated id and
+ * returns its addresses. This is the only way a board comes to exist, and it is
+ * capped per client address per UTC day and in total per day.
+ */
+export async function createBoard(request: Request, env: AppEnv): Promise<Response> {
+  const refused = notJson(request);
+  if (refused) return refused;
+  const quota = quotaFromEnv(env as unknown as Record<string, string>);
+  const now = new Date();
+  const day = now.toISOString().slice(0, 10);
+  const client = await clientKey(request.headers.get('cf-connecting-ip') ?? 'local', day);
+  const verdict = await quotaStub(env).take(client, day, quota);
+  if (!verdict.ok) {
+    const midnight = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
+    const message =
+      verdict.scope === 'client'
+        ? `This address has opened ${quota.perClient} boards today, the daily limit. Keep using one you have, or come back after midnight UTC.`
+        : 'The demo has opened as many boards as it will today. Please come back after midnight UTC.';
+    return json({ error: 'limit', message }, 429, {
+      'retry-after': String(Math.ceil((midnight - now.getTime()) / 1000)),
+    });
+  }
+
+  // 128 random bits do not collide in practice; create() reporting an existing board is the backstop.
+  let id = newBoardId();
+  while (!(await boardStub(env, id).create())) id = newBoardId();
+  const origin = new URL(request.url).origin;
+  return json({ id, dispatcherUrl: `${origin}/boards/${id}`, mcpUrl: `${origin}/boards/${id}/mcp` }, 201);
+}
+
 /**
  * The dispatcher API. Routes below /api/boards/:board/:
  *   GET  .                      board state and recent audit
@@ -83,8 +126,7 @@ export async function handleApi(
   const [first, second, third] = rest;
 
   if (method === 'GET' && rest.length === 0) {
-    const [state, audit] = await Promise.all([stub.snapshot(), stub.audit({ limit: 100 })]);
-    return json({ state, audit });
+    return fromResult(await stub.view({ limit: 100 }));
   }
   if (method === 'GET' && first === 'ws' && rest.length === 1) {
     return stub.fetch(request);
@@ -93,7 +135,8 @@ export async function handleApi(
     const url = new URL(request.url);
     const afterSeq = Number(url.searchParams.get('after') ?? 0) || 0;
     const limit = Number(url.searchParams.get('limit') ?? 100) || 100;
-    return json(await stub.audit({ afterSeq, limit }));
+    const view = await stub.view({ afterSeq, limit });
+    return view.ok ? json(view.value.audit) : fromResult(view);
   }
 
   if (method !== 'POST') return json({ error: 'not_found', message: 'No such route.' }, 404);
@@ -116,12 +159,12 @@ export async function handleApi(
   if (first === 'scenario' && rest.length === 1) {
     const body = await readJson(request, scenarioBody);
     if (body instanceof Response) return body;
-    return json(await stub.setScenario(body.running));
+    return fromResult(await stub.setScenario(body.running));
   }
   if (first === 'reset' && rest.length === 1) {
     const body = await readJson(request, resetBody);
     if (body instanceof Response) return body;
-    return json(await stub.reset(body.dispatcher));
+    return fromResult(await stub.reset(body.dispatcher));
   }
   return json({ error: 'not_found', message: 'No such route.' }, 404);
 }

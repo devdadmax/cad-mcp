@@ -2,7 +2,7 @@ import { runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import type { BoardObject } from '../../src/server/board-object';
 import { PROPOSAL_TOOLS, READ_TOOLS } from '../../src/server/mcp';
-import { api, boardStub, connectAgent, errorText, newBoardId, operational, structured, workerFetch } from './helpers';
+import { api, boardStub, connectAgent, errorText, newBoard, operational, structured, workerFetch } from './helpers';
 
 interface Receipt {
   proposalId: string;
@@ -12,7 +12,7 @@ interface Receipt {
 
 /** A board with one known incident at 300 Cedar St (1 km from Station 1), so tests are deterministic. */
 async function preparedBoard() {
-  const boardId = newBoardId();
+  const boardId = await newBoard();
   const stub = boardStub(boardId);
   const agent = await connectAgent(boardId);
   const filed = structured<Receipt>(
@@ -30,7 +30,7 @@ async function preparedBoard() {
 
 describe('MCP tool surface', () => {
   it('exposes read tools as read-only and nothing that can approve', async () => {
-    const agent = await connectAgent(newBoardId());
+    const agent = await connectAgent(await newBoard());
     const { tools } = await agent.listTools();
     const names = tools.map((t) => t.name).sort();
 
@@ -49,7 +49,7 @@ describe('MCP tool surface', () => {
   });
 
   it('returns server instructions that explain the approval model', async () => {
-    const agent = await connectAgent(newBoardId());
+    const agent = await connectAgent(await newBoard());
     expect(agent.getInstructions()).toMatch(/never change the board/);
   });
 
@@ -261,7 +261,7 @@ describe('decisions flow back to the agent', () => {
 
 describe('MCP transport', () => {
   it('serves 2025-era stateless JSON-RPC as well as the current client', async () => {
-    const response = await workerFetch('http://localhost/mcp', {
+    const response = await workerFetch(`http://localhost/boards/${await newBoard()}/mcp`, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -275,7 +275,7 @@ describe('MCP transport', () => {
   });
 
   it('rate limits per client address', async () => {
-    const boardId = newBoardId();
+    const boardId = await newBoard();
     await runInDurableObject(boardStub(boardId), (instance: BoardObject) => {
       // Shrink the bucket so the test does not need a thousand requests.
       (instance as unknown as { limiter: { take: () => number } }).limiter.take = () => 2_500;

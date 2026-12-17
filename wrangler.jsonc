@@ -4,6 +4,10 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
+  // Served only on the custom domain; the workers.dev address and preview URLs stay off.
+  "routes": [{ "pattern": "cad.hardenwallace.dev", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
   "build": {
     "command": "npm run build:ui",
   },
@@ -11,13 +15,22 @@
     "directory": "./public",
     "binding": "ASSETS",
     "html_handling": "drop-trailing-slash",
-    // The MCP endpoint and the board API are handled by the Worker; everything else is static.
-    "run_worker_first": ["/mcp", "/boards/*", "/api/*"],
+    // Pages, including /boards/<id>, are static: a browser navigation that matches no file gets
+    // index.html without running the Worker, so page views cost no Worker requests.
+    "not_found_handling": "single-page-application",
+    // Only the MCP endpoint and the API run the Worker.
+    "run_worker_first": ["/mcp", "/boards/*/mcp", "/api/*"],
   },
   "durable_objects": {
-    "bindings": [{ "name": "BOARDS", "class_name": "BoardObject" }],
+    "bindings": [
+      { "name": "BOARDS", "class_name": "BoardObject" },
+      { "name": "BOARD_QUOTA", "class_name": "BoardQuota" },
+    ],
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["BoardObject"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["BoardObject"] },
+    { "tag": "v2", "new_sqlite_classes": ["BoardQuota"] },
+  ],
   "vars": {
     // Seconds a proposal waits for a dispatcher before it expires.
     "PROPOSAL_TTL_SECONDS": "300",
@@ -27,6 +40,14 @@
     "SIM_MS_PER_MINUTE": "4000",
     // Average seconds between generated calls while a scenario runs.
     "SCENARIO_INTERVAL_SECONDS": "45",
+    // A running scenario pauses after this many minutes without dispatcher or agent activity.
+    "SCENARIO_IDLE_MINUTES": "30",
+    // A board unused for this many days deletes all of its storage.
+    "BOARD_IDLE_DAYS": "7",
+    // Boards one client address may open per UTC day.
+    "BOARDS_PER_CLIENT_PER_DAY": "20",
+    // Boards opened per UTC day across the whole deployment.
+    "BOARDS_PER_DAY": "1000",
   },
   "observability": { "enabled": true },
 }

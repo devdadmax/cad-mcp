@@ -17,6 +17,10 @@ export interface AuditQuery {
  * What the MCP layer is allowed to do with a board. Note what is missing: there
  * is no approve, deny or apply. The MCP server cannot change the board, only
  * file proposals, and this interface is what enforces that.
+ *
+ * `snapshot` and `audit` throw if the board does not exist; the MCP endpoint
+ * checks that before it builds a server, so tools only see it in a race with
+ * the board's idle cleanup.
  */
 export interface AgentBoardPort {
   snapshot(): Promise<BoardState>;
@@ -26,11 +30,12 @@ export interface AgentBoardPort {
 
 /** What the dispatcher web UI can do, on top of everything an agent can. */
 export interface DispatcherBoardPort extends AgentBoardPort {
+  view(query: AuditQuery): Promise<Result<{ state: BoardState; audit: AuditEntry[] }>>;
   approve(
     id: string,
     meta: { dispatcher: string; edits?: Record<string, unknown> | undefined },
   ): Promise<Result<Proposal>>;
   deny(id: string, meta: { dispatcher: string; note?: string | undefined }): Promise<Result<Proposal>>;
-  setScenario(running: boolean): Promise<BoardState>;
-  reset(dispatcher: string): Promise<BoardState>;
+  setScenario(running: boolean): Promise<Result<BoardState>>;
+  reset(dispatcher: string): Promise<Result<BoardState>>;
 }

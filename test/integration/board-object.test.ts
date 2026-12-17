@@ -5,11 +5,11 @@ import type { AuditEntry, BoardState } from '../../src/domain/types';
 import { handleApi } from '../../src/server/api';
 import type { BoardObject, ServerMessage } from '../../src/server/board-object';
 import type { AppEnv } from '../../src/server/config';
-import { ORIGIN, api, boardStub, newBoardId, workerFetch } from './helpers';
+import { ORIGIN, api, boardStub, newBoard, workerFetch } from './helpers';
 
 describe('board persistence', () => {
   it('survives eviction with state and audit intact', async () => {
-    const boardId = newBoardId();
+    const boardId = await newBoard();
     const stub = boardStub(boardId);
     const filed = await stub.propose(
       { type: 'add_narrative', incidentId: 'INC-0001', text: 'Caller hung up.' },
@@ -27,7 +27,7 @@ describe('board persistence', () => {
   });
 
   it('keeps the audit log append-only at the storage layer', async () => {
-    const stub = boardStub(newBoardId());
+    const stub = boardStub(await newBoard());
     await stub.snapshot();
     await runInDurableObject(stub, (_instance: BoardObject, state) => {
       expect(() => state.storage.sql.exec("UPDATE audit SET summary = 'edited'")).toThrow(/append-only/);
@@ -36,7 +36,7 @@ describe('board persistence', () => {
   });
 
   it('reset starts a new shift without rewriting history', async () => {
-    const boardId = newBoardId();
+    const boardId = await newBoard();
     const stub = boardStub(boardId);
     const original = await stub.snapshot();
     const response = await api(boardId, '/reset', { dispatcher: 'D2' });
@@ -53,7 +53,7 @@ describe('board persistence', () => {
 
 describe('dispatcher API', () => {
   it('returns state and recent audit', async () => {
-    const boardId = newBoardId();
+    const boardId = await newBoard();
     const response = await api(boardId, '');
     expect(response.status).toBe(200);
     const body = (await response.json()) as { state: BoardState; audit: AuditEntry[] };
@@ -62,7 +62,7 @@ describe('dispatcher API', () => {
   });
 
   it('maps domain errors to HTTP status codes', async () => {
-    const boardId = newBoardId();
+    const boardId = await newBoard();
     expect((await api(boardId, '/proposals/PR-9999/approve', { dispatcher: 'D1' })).status).toBe(404);
     const stub = boardStub(boardId);
     const filed = await stub.propose(
@@ -79,7 +79,7 @@ describe('dispatcher API', () => {
   });
 
   it('only accepts JSON bodies on decision endpoints', async () => {
-    const response = await workerFetch(`${ORIGIN}/api/boards/${newBoardId()}/proposals/PR-0001/deny`, {
+    const response = await workerFetch(`${ORIGIN}/api/boards/${await newBoard()}/proposals/PR-0001/deny`, {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: 'note=x',
@@ -88,7 +88,7 @@ describe('dispatcher API', () => {
   });
 
   it('requires the dispatcher token when one is configured', async () => {
-    const boardId = newBoardId();
+    const boardId = await newBoard();
     const stub = boardStub(boardId);
     const secured = { ...env, DISPATCHER_TOKEN: 'shift-secret' } as AppEnv;
     const post = (auth?: string) =>
@@ -120,7 +120,7 @@ describe('dispatcher API', () => {
 
 describe('live updates', () => {
   it('sends a snapshot on connect and an update when a proposal is filed', async () => {
-    const boardId = newBoardId();
+    const boardId = await newBoard();
     const response = await workerFetch(`${ORIGIN}/api/boards/${boardId}/ws`, { headers: { Upgrade: 'websocket' } });
     expect(response.status).toBe(101);
     const ws = response.webSocket!;

@@ -2,18 +2,24 @@ import { expect } from 'vitest';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { env, exports } from 'cloudflare:workers';
 import type { BoardObject } from '../../src/server/board-object';
+import { newBoardId } from '../../src/server/config';
 import type { BoardState } from '../../src/domain/types';
 
 export const ORIGIN = 'http://localhost';
 
-let counter = 0;
-export function newBoardId(): string {
-  return `it-${Date.now().toString(36)}-${counter++}`;
-}
-
 export function boardStub(boardId: string): DurableObjectStub<BoardObject> {
   const namespace = env.BOARDS as DurableObjectNamespace<BoardObject>;
   return namespace.get(namespace.idFromName(boardId));
+}
+
+/** A well-formed id that has no board behind it. */
+export const unusedBoardId = newBoardId;
+
+/** Creates a board directly on its Durable Object (skipping the per-client quota) and returns its id. */
+export async function newBoard(): Promise<string> {
+  const boardId = newBoardId();
+  if (!(await boardStub(boardId).create())) throw new Error('board already existed');
+  return boardId;
 }
 
 /** Calls the Worker in-process. A real network hop would add the Host header, which the MCP handler validates. */

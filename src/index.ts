@@ -1,16 +1,14 @@
 import { createMcpHandler } from 'agents/mcp/server';
 import { agentNameSchema } from './domain/schema';
-import { handleApi, json } from './server/api';
+import { createBoard, handleApi, json } from './server/api';
 import { BoardObject } from './server/board-object';
-import { BOARD_ID_PATTERN, DEFAULT_BOARD, type AppEnv } from './server/config';
+import { BOARD_ID_PATTERN, type AppEnv } from './server/config';
+import { API_HEADERS, PAGE_HEADERS, withHeaders } from './server/headers';
 import { buildMcpServer } from './server/mcp';
+import { BoardQuota } from './server/quota';
+import { boardStub } from './server/stubs';
 
-export { BoardObject };
-
-function boardStub(env: AppEnv, boardId: string): DurableObjectStub<BoardObject> {
-  const namespace = env.BOARDS as DurableObjectNamespace<BoardObject>;
-  return namespace.get(namespace.idFromName(boardId));
-}
+export { BoardObject, BoardQuota };
 
 /** Agents name themselves with an X-Agent-Name header or ?agent= on the MCP URL. */
 function agentName(request: Request, url: URL): string {
@@ -18,15 +16,22 @@ function agentName(request: Request, url: URL): string {
   return agentNameSchema.parse(raw);
 }
 
+const NO_BOARD = {
+  error: 'not_found',
+  message:
+    'No such board. Boards are private and are deleted after a stretch without activity. Open the site to get a board of your own; its MCP endpoint is /boards/<board-id>/mcp.',
+};
+
 async function handleMcp(request: Request, env: AppEnv, ctx: ExecutionContext, url: URL, boardId: string) {
   const stub = boardStub(env, boardId);
 
   if (request.method === 'POST') {
     const client = request.headers.get('cf-connecting-ip') ?? 'local';
-    const waitMs = await stub.rateLimit(client);
-    if (waitMs > 0) {
+    const admission = await stub.admit(client);
+    if (!admission.ok && admission.code === 'not_found') return json(NO_BOARD, 404);
+    if (!admission.ok) {
       return json({ error: 'rate_limited', message: 'Too many MCP requests. Slow down.' }, 429, {
-        'retry-after': String(Math.ceil(waitMs / 1000)),
+        'retry-after': String(Math.ceil(admission.waitMs / 1000)),
       });
     }
   }
@@ -39,31 +44,35 @@ async function handleMcp(request: Request, env: AppEnv, ctx: ExecutionContext, u
   return handler(request, env, ctx);
 }
 
+async function route(request: Request, env: AppEnv, ctx: ExecutionContext): Promise<Response> {
+  const url = new URL(request.url);
+  const parts = url.pathname.split('/').filter(Boolean);
+
+  // There is no shared board; every visitor gets their own (see README, "Private boards").
+  if (url.pathname === '/mcp') return json(NO_BOARD, 404);
+
+  if (parts[0] === 'boards' && parts[1] && parts[2] === 'mcp' && parts.length === 3) {
+    if (!BOARD_ID_PATTERN.test(parts[1])) return json(NO_BOARD, 404);
+    return handleMcp(request, env, ctx, url, parts[1]);
+  }
+
+  if (parts[0] === 'api' && parts[1] === 'boards') {
+    if (parts.length === 2) {
+      if (request.method === 'POST') return createBoard(request, env);
+      return json({ error: 'not_found', message: 'No such route.' }, 404);
+    }
+    const boardId = parts[2]!;
+    if (!BOARD_ID_PATTERN.test(boardId)) return json(NO_BOARD, 404);
+    return handleApi(request, env, boardStub(env, boardId), parts.slice(3));
+  }
+
+  if (parts[0] === 'api') return json({ error: 'not_found', message: 'No such route.' }, 404);
+  // Pages are static assets and normally never reach the Worker; this covers anything that does.
+  return withHeaders(await env.ASSETS.fetch(request), PAGE_HEADERS);
+}
+
 export default {
   async fetch(request, env, ctx): Promise<Response> {
-    const url = new URL(request.url);
-    const parts = url.pathname.split('/').filter(Boolean);
-
-    if (url.pathname === '/mcp') return handleMcp(request, env, ctx, url, DEFAULT_BOARD);
-
-    if (parts[0] === 'boards' && parts[1]) {
-      const boardId = parts[1];
-      if (!BOARD_ID_PATTERN.test(boardId)) return json({ error: 'not_found', message: 'Invalid board id.' }, 404);
-      if (parts[2] === 'mcp' && parts.length === 3) return handleMcp(request, env, ctx, url, boardId);
-      if (parts.length === 2 && request.method === 'GET') {
-        // The dispatcher page is one static file; it reads the board id from the path.
-        return env.ASSETS.fetch(new Request(new URL('/', url), request));
-      }
-    }
-
-    if (parts[0] === 'api' && parts[1] === 'boards' && parts[2]) {
-      const boardId = parts[2];
-      if (!BOARD_ID_PATTERN.test(boardId)) return json({ error: 'not_found', message: 'Invalid board id.' }, 404);
-      return handleApi(request, env, boardStub(env, boardId), parts.slice(3));
-    }
-
-    if (parts[0] === 'api' || parts[0] === 'boards')
-      return json({ error: 'not_found', message: 'No such route.' }, 404);
-    return env.ASSETS.fetch(request);
+    return withHeaders(await route(request, env, ctx), API_HEADERS);
   },
 } satisfies ExportedHandler<AppEnv>;
