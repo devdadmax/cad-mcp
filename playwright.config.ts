@@ -21,7 +21,8 @@ export default defineConfig({
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: {
     // wrangler runs the UI build (build.command in wrangler.jsonc) before serving.
-    command: `npx wrangler dev --port ${PORT} --inspector-port ${PORT + 1} --persist-to ${STATE_DIR}`,
+    // Every test opens boards from the same address, so lift the per-address daily cap for the run.
+    command: `npx wrangler dev --port ${PORT} --inspector-port ${PORT + 1} --persist-to ${STATE_DIR} --var BOARDS_PER_CLIENT_PER_DAY:10000`,
     url: `http://localhost:${PORT}/try`,
     reuseExistingServer: !process.env.CI,
     timeout: 60_000,

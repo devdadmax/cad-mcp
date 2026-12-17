@@ -3,11 +3,30 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>CAD-MCP dispatcher</title>
+    <title>CAD-MCP: agents propose, a dispatcher decides</title>
     <meta
       name="description"
-      content="A simulated dispatch board where AI agents propose and a human dispatcher decides."
+      content="A simulated computer-aided dispatch board for AI agents. Connect your own MCP client: it can read the board and file proposals, and nothing changes until you approve them."
     />
+    <link rel="canonical" href="https://cad.hardenwallace.dev/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="CAD-MCP" />
+    <meta property="og:title" content="CAD-MCP: agents propose, a dispatcher decides" />
+    <meta
+      property="og:description"
+      content="A simulated dispatch board that AI agents operate over MCP, with every change held for human approval and an append-only audit log."
+    />
+    <meta property="og:url" content="https://cad.hardenwallace.dev/" />
+    <meta property="og:image" content="https://cad.hardenwallace.dev/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="The CAD-MCP dispatcher view: an approval queue, open incidents, units and the audit timeline."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#0e1014" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/styles.css" />
     <script type="module" src="/build/app.js"></script>
   </head>
@@ -17,7 +36,7 @@
       <div class="brand">
         <span class="brand__mark" aria-hidden="true">MCP</span>
         <div>
-          <h1>CAD-MCP <span class="brand__board" data-board-name>demo</span></h1>
+          <h1>CAD-MCP <span class="brand__board" data-board-name>board</span></h1>
           <p class="brand__sub">Simulated dispatch. Agents propose, you decide.</p>
         </div>
       </div>
@@ -28,10 +47,15 @@
         </label>
         <button class="btn" type="button" data-scenario aria-pressed="false">Start scenario</button>
         <button class="btn btn--ghost" type="button" data-reset>New shift</button>
-        <a class="btn btn--ghost" href="/try">Connect an agent</a>
+        <a class="btn btn--ghost" href="/try" data-try-link>Connect an agent</a>
         <span class="conn" data-conn data-state="connecting">Connecting</span>
       </div>
     </header>
+
+    <div class="notice" role="alert" data-notice hidden>
+      <p data-notice-text></p>
+      <button class="btn btn--primary" type="button" data-notice-action>Open a new board</button>
+    </div>
 
     <main class="console">
       <section class="panel panel--queue" aria-labelledby="queue-h">
@@ -64,9 +88,21 @@
     </main>
 
     <footer class="foot">
-      <span>MCP endpoint for this board:</span>
-      <code data-mcp-url></code>
-      <button class="btn btn--small btn--ghost" type="button" data-copy-mcp>Copy</button>
+      <p class="foot__row">
+        <span>MCP endpoint for this board:</span>
+        <code data-mcp-url></code>
+        <button class="btn btn--small btn--ghost" type="button" data-copy-mcp>Copy</button>
+        <button class="btn btn--small btn--ghost" type="button" data-new-board>New board</button>
+      </p>
+      <p class="foot__row">
+        This board is private to its address: anyone you share the link with can see and act on it. Boards unused for 7
+        days are deleted. Everything here is simulated.
+      </p>
+      <p class="foot__row foot__credit">
+        A portfolio project.
+        <a href="https://hardenwallace.dev/projects/cad-mcp">About CAD-MCP</a> ·
+        <a href="https://github.com/devdadmax/cad-mcp">Source on GitHub</a>
+      </p>
       <noscript><p>The dispatcher view needs JavaScript.</p></noscript>
     </footer>
 

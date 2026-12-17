@@ -537,6 +537,36 @@ code {
   font-family: var(--mono);
   font-size: 0.85em;
 }
+.foot__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0;
+  width: 100%;
+}
+.foot--page {
+  max-width: 46rem;
+  margin: 0 auto;
+}
+.notice {
+  margin: 1rem 1.25rem 0;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--danger);
+  border-radius: var(--radius);
+  background: var(--panel);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: center;
+  justify-content: space-between;
+}
+.notice[hidden] {
+  display: none;
+}
+.notice p {
+  margin: 0;
+}
 .foot code {
   background: var(--panel);
   border: 1px solid var(--line);

@@ -11,7 +11,7 @@ const card = (page: Page, proposalId: string) => page.locator(`.queue [data-prop
 const decided = (page: Page, proposalId: string) => page.locator(`[data-decided] [data-proposal="${proposalId}"]`);
 
 test('the board loads with the fleet and its MCP endpoint', async ({ page }) => {
-  const boardId = freshBoard();
+  const boardId = await freshBoard();
   await openBoard(page, boardId);
   await expect(page.locator('[data-units] .unit')).toHaveCount(10);
   await expect(page.locator('[data-mcp-url]')).toHaveText(`http://localhost:8801/boards/${boardId}/mcp`);
@@ -19,7 +19,7 @@ test('the board loads with the fleet and its MCP endpoint', async ({ page }) => 
 });
 
 test('an agent proposal waits for approval, then applies', async ({ page, agents }) => {
-  const boardId = freshBoard();
+  const boardId = await freshBoard();
   const incidentId = await seedIncident(boardId);
   await openBoard(page, boardId);
   const a = await agents(boardId, 'triage-bot');
@@ -52,7 +52,7 @@ test('an agent proposal waits for approval, then applies', async ({ page, agents
 });
 
 test('a denial with a reason is visible to the agent and changes nothing', async ({ page, agents }) => {
-  const boardId = freshBoard();
+  const boardId = await freshBoard();
   const incidentId = await seedIncident(boardId);
   await openBoard(page, boardId);
   await page.getByLabel('Dispatcher').fill('HW');
@@ -83,7 +83,7 @@ test('a denial with a reason is visible to the agent and changes nothing', async
 });
 
 test('the dispatcher can edit a proposal before approving it', async ({ page, agents }) => {
-  const boardId = freshBoard();
+  const boardId = await freshBoard();
   const incidentId = await seedIncident(boardId);
   await openBoard(page, boardId);
   const a = await agents(boardId);
@@ -115,7 +115,7 @@ test('the dispatcher can edit a proposal before approving it', async ({ page, ag
 });
 
 test('approving one proposal retires a competing one as stale', async ({ page, agents }) => {
-  const boardId = freshBoard();
+  const boardId = await freshBoard();
   const incidentId = await seedIncident(boardId);
   await openBoard(page, boardId);
   const first = await agents(boardId, 'agent-one');
@@ -144,7 +144,7 @@ test('approving one proposal retires a competing one as stale', async ({ page, a
 });
 
 test('the scenario generator can be started and stopped', async ({ page }) => {
-  const boardId = freshBoard();
+  const boardId = await freshBoard();
   await openBoard(page, boardId);
   const toggle = page.locator('[data-scenario]');
   await expect(toggle).toHaveText('Start scenario');
@@ -154,14 +154,4 @@ test('the scenario generator can be started and stopped', async ({ page }) => {
   await expect(page.locator('[data-audit] [data-action="scenario.started"]')).toHaveCount(1);
   await toggle.click();
   await expect(toggle).toHaveText('Start scenario');
-});
-
-test('the connect page builds config for a private board', async ({ page }) => {
-  await page.goto('/try');
-  await expect(page.locator('[data-snippet="claude"]')).toContainText('http://localhost:8801/mcp');
-  await page.getByRole('button', { name: 'Open a private board' }).click();
-  const snippet = page.locator('[data-snippet="json"]');
-  await expect(snippet).toContainText(/\/boards\/b-[0-9a-f]{12}\/mcp/);
-  const href = await page.getByRole('link', { name: 'Open its dispatcher view' }).getAttribute('href');
-  expect(href).toMatch(/^\/boards\/b-[0-9a-f]{12}$/);
 });

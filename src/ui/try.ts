@@ -1,10 +1,21 @@
+import {
+  BOARD_ID,
+  boardExists,
+  boardPath,
+  createBoard,
+  forgetBoard,
+  mcpUrlFor,
+  rememberBoard,
+  rememberedBoard,
+} from './boards';
+
 const label = document.querySelector<HTMLElement>('[data-board-label]');
 const button = document.querySelector<HTMLButtonElement>('[data-new-board]');
 const dispatcherLinks = document.querySelectorAll<HTMLAnchorElement>('[data-dispatcher-link]');
 
 function render(boardId: string): void {
-  const url = `${location.origin}${boardId === 'demo' ? '/mcp' : `/boards/${boardId}/mcp`}`;
-  const page = boardId === 'demo' ? '/' : `/boards/${boardId}`;
+  const url = mcpUrlFor(boardId);
+  const page = boardPath(boardId);
   const snippets: Record<string, string> = {
     claude: `claude mcp add --transport http cad-mcp ${url} --header "X-Agent-Name: my-agent"`,
     json: JSON.stringify(
@@ -23,23 +34,39 @@ function render(boardId: string): void {
     node.textContent = snippets[node.dataset.snippet ?? ''] ?? '';
   }
   for (const link of dispatcherLinks) link.href = page;
-  if (label) {
-    label.replaceChildren(
-      boardId === 'demo' ? 'Using the shared ' : 'Using private board ',
-      Object.assign(document.createElement('code'), { textContent: boardId }),
-      boardId === 'demo' ? ' board. ' : '. ',
-      Object.assign(document.createElement('a'), { href: page, textContent: 'Open its dispatcher view' }),
-      '.',
-    );
-  }
+  label?.replaceChildren(
+    'Your board is ',
+    Object.assign(document.createElement('code'), { textContent: boardId }),
+    '. ',
+    Object.assign(document.createElement('a'), { href: page, textContent: 'Open its dispatcher view' }),
+    '.',
+  );
 }
 
-button?.addEventListener('click', () => {
-  const bytes = crypto.getRandomValues(new Uint8Array(6));
-  const id = `b-${Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')}`;
-  history.replaceState(null, '', `?board=${id}`);
-  render(id);
-});
+function fail(message: string): void {
+  label?.replaceChildren(message);
+  for (const node of document.querySelectorAll<HTMLElement>('[data-snippet]')) node.textContent = '';
+}
 
-const requested = new URLSearchParams(location.search).get('board');
-render(requested && /^[a-z0-9][a-z0-9-]{0,39}$/.test(requested) ? requested : 'demo');
+async function useNewBoard(): Promise<void> {
+  label?.replaceChildren('Opening a board…');
+  const created = await createBoard();
+  if (!created.ok) return fail(created.message);
+  history.replaceState(null, '', `?board=${created.id}`);
+  render(created.id);
+}
+
+button?.addEventListener('click', () => void useNewBoard());
+
+async function start(): Promise<void> {
+  const requested = new URLSearchParams(location.search).get('board');
+  const id = requested && BOARD_ID.test(requested) ? requested : rememberedBoard();
+  if (id && (await boardExists(id))) {
+    rememberBoard(id);
+    return render(id);
+  }
+  if (id) forgetBoard(id);
+  await useNewBoard();
+}
+
+void start();

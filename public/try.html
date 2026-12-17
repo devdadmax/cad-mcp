@@ -6,8 +6,27 @@
     <title>Connect an agent to CAD-MCP</title>
     <meta
       name="description"
-      content="Connect an MCP client to a simulated dispatch board with a human approval queue."
+      content="Connect Claude Code, Cursor or any MCP client to your own simulated dispatch board, where every change waits for your approval."
     />
+    <link rel="canonical" href="https://cad.hardenwallace.dev/try" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="CAD-MCP" />
+    <meta property="og:title" content="Connect an agent to CAD-MCP" />
+    <meta
+      property="og:description"
+      content="Point your MCP client at a private simulated dispatch board. Agents propose; you approve, edit or deny."
+    />
+    <meta property="og:url" content="https://cad.hardenwallace.dev/try" />
+    <meta property="og:image" content="https://cad.hardenwallace.dev/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="The CAD-MCP dispatcher view: an approval queue, open incidents, units and the audit timeline."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#0e1014" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/styles.css" />
     <script type="module" src="/build/try.js"></script>
   </head>
@@ -22,14 +41,14 @@
       </p>
       <p class="note">Everything here is simulated: a fictional town, fictional units and made-up calls.</p>
 
-      <h2>1. Pick a board</h2>
+      <h2>1. Your board</h2>
       <p>
-        The shared <code>demo</code> board is open to everyone. For a quiet board of your own, open a private one; its
-        address is the only key.
+        Every visitor gets a private board, remembered in this browser. Its address is the only key: anyone you share it
+        with can see it and act on it, and nobody else can find it.
       </p>
       <p>
-        <button class="btn" type="button" data-new-board>Open a private board</button>
-        <span data-board-label>Using the shared <code>demo</code> board.</span>
+        <span data-board-label>Opening your board…</span>
+        <button class="btn btn--small btn--ghost" type="button" data-new-board>Start a new board</button>
       </p>
 
       <h2>2. Add the server</h2>
@@ -91,11 +110,25 @@
       </table>
 
       <h2>Limits</h2>
+      <p>This is a free public demo, so it keeps itself small:</p>
       <ul>
         <li>MCP requests are rate limited per client address and board.</li>
         <li>Each agent can have 10 proposals waiting, and a board holds 25.</li>
         <li>Proposals expire after five minutes without a decision.</li>
+        <li>A board holds up to 40 open incidents, and an incident up to 100 narrative entries.</li>
+        <li>
+          The scenario generator runs only while a dispatcher view is open, and pauses after 30 minutes without
+          dispatcher or agent activity.
+        </li>
+        <li>Boards unused for 7 days are deleted. Each address can open 20 boards a day.</li>
       </ul>
     </main>
+    <footer class="foot foot--page">
+      <p class="foot__row foot__credit">
+        A portfolio project.
+        <a href="https://hardenwallace.dev/projects/cad-mcp">About CAD-MCP</a> ·
+        <a href="https://github.com/devdadmax/cad-mcp">Source on GitHub</a>
+      </p>
+    </footer>
   </body>
 </html>

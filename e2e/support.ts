@@ -1,11 +1,18 @@
 import { test as base } from '@playwright/test';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
-import { randomBytes } from 'node:crypto';
 
 export const BASE = 'http://localhost:8801';
+export const BOARD_PATH = /\/boards\/(b-[0-9a-f]{32})$/;
 
-export function freshBoard(): string {
-  return `e2e-${randomBytes(5).toString('hex')}`;
+/** Opens a new private board the way the site does, through POST /api/boards. */
+export async function freshBoard(): Promise<string> {
+  const response = await fetch(`${BASE}/api/boards`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: '{}',
+  });
+  if (response.status !== 201) throw new Error(`board creation failed: ${response.status}`);
+  return ((await response.json()) as { id: string }).id;
 }
 
 /** An MCP agent connected the way a real client would be, over HTTP. */

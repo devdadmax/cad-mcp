@@ -3,12 +3,26 @@ import { describeCommand } from '../domain/commands';
 import { distanceKm, travelMinutes } from '../domain/geo';
 import { recommendUnits } from '../domain/triage';
 import type { AuditEntry, BoardState, Command, Incident, Proposal, Unit } from '../domain/types';
+import {
+  boardFromPath,
+  boardPath,
+  createBoard,
+  forgetBoard,
+  mcpUrlFor,
+  rememberBoard,
+  rememberedBoard,
+} from './boards';
 import { el, clear, fmtClock, fmtAge } from './dom';
 
 type ServerMessage = { type: 'hello' | 'update'; state: BoardState; audit: AuditEntry[] };
 
 const AUDIT_LIMIT = 200;
 const DECIDED_SHOWN = 6;
+/** A tab hidden this long drops its feed, so a forgotten tab does not keep the board's scenario running. */
+const HIDDEN_DISCONNECT_MS = 5 * 60_000;
+/** Close codes from the board's Durable Object (src/server/board-object.ts). */
+const CLOSE_BOARD_GONE = 4404;
+const CLOSE_TOO_MANY_VIEWS = 4429;
 
 const $ = <T extends Element>(selector: string) => {
   const node = document.querySelector<T>(selector);
@@ -16,12 +30,14 @@ const $ = <T extends Element>(selector: string) => {
   return node;
 };
 
-const boardId = location.pathname.match(/^\/boards\/([a-z0-9-]+)/)?.[1] ?? 'demo';
-const apiBase = `/api/boards/${boardId}`;
-const mcpUrl = `${location.origin}${boardId === 'demo' ? '/mcp' : `/boards/${boardId}/mcp`}`;
+let boardId = '';
+let apiBase = '';
+let mcpUrl = '';
+/** True when the board came from localStorage rather than the address bar. */
+let openedFromMemory = false;
 
 const ui = {
-  boardName: $('[data-board-name]'),
+  boardName: $<HTMLElement>('[data-board-name]'),
   conn: $<HTMLElement>('[data-conn]'),
   dispatcher: $<HTMLInputElement>('[data-dispatcher]'),
   scenario: $<HTMLButtonElement>('[data-scenario]'),
@@ -38,6 +54,11 @@ const ui = {
   audit: $<HTMLOListElement>('[data-audit]'),
   mcpUrl: $('[data-mcp-url]'),
   copy: $<HTMLButtonElement>('[data-copy-mcp]'),
+  tryLink: $<HTMLAnchorElement>('[data-try-link]'),
+  newBoard: $<HTMLButtonElement>('[data-new-board]'),
+  notice: $<HTMLElement>('[data-notice]'),
+  noticeText: $<HTMLElement>('[data-notice-text]'),
+  noticeAction: $<HTMLButtonElement>('[data-notice-action]'),
   status: $('[data-status]'),
 };
 
@@ -48,9 +69,6 @@ const cards = new Map<string, HTMLLIElement>();
 
 // ------------------------------------------------------------------- setup
 
-ui.boardName.textContent = boardId;
-ui.mcpUrl.textContent = mcpUrl;
-document.title = `CAD-MCP dispatcher: ${boardId}`;
 ui.dispatcher.value = localStorage.getItem('cad-mcp:dispatcher') ?? 'Dispatcher';
 ui.dispatcher.addEventListener('change', () => {
   ui.dispatcher.value = ui.dispatcher.value.trim() || 'Dispatcher';
@@ -70,6 +88,59 @@ ui.reset.addEventListener('click', () => {
     return;
   void post('/reset', { dispatcher: dispatcherName() });
 });
+
+ui.newBoard.addEventListener('click', () => {
+  if (!confirm('Open a new, empty board? This one stays at its current address until it expires.')) return;
+  void switchToNewBoard();
+});
+ui.noticeAction.addEventListener('click', () => void switchToNewBoard());
+
+// ------------------------------------------------------------------ boards
+
+/** Shows `id` in this page, puts it in the address bar and remembers it. */
+function openBoard(id: string, fromMemory: boolean): void {
+  boardId = id;
+  apiBase = `/api/boards/${id}`;
+  mcpUrl = mcpUrlFor(id);
+  openedFromMemory = fromMemory;
+  rememberBoard(id);
+  if (location.pathname !== boardPath(id)) history.replaceState(null, '', boardPath(id));
+  ui.boardName.textContent = `${id.slice(0, 8)}…`;
+  ui.boardName.title = id;
+  ui.mcpUrl.textContent = mcpUrl;
+  ui.tryLink.href = `/try?board=${id}`;
+  document.title = `CAD-MCP dispatcher: board ${id.slice(0, 8)}`;
+  connect();
+}
+
+async function openNewBoardHere(): Promise<void> {
+  setConn('connecting', 'Opening a board');
+  const created = await createBoard();
+  if (created.ok) openBoard(created.id, true);
+  else showNotice(created.message, false);
+}
+
+async function switchToNewBoard(): Promise<void> {
+  const created = await createBoard();
+  if (created.ok) location.assign(boardPath(created.id));
+  else showNotice(created.message, false);
+}
+
+function showNotice(text: string, offerNewBoard: boolean): void {
+  ui.noticeText.textContent = text;
+  ui.noticeAction.hidden = !offerNewBoard;
+  ui.notice.hidden = false;
+  setConn('offline', 'Offline');
+  announce(text);
+}
+
+function start(): void {
+  const fromPath = boardFromPath(location.pathname);
+  if (fromPath) return openBoard(fromPath, false);
+  const remembered = rememberedBoard();
+  if (remembered) return openBoard(remembered, true);
+  void openNewBoardHere();
+}
 
 function dispatcherName(): string {
   return ui.dispatcher.value.trim() || 'Dispatcher';
@@ -116,25 +187,64 @@ async function decide(proposal: Proposal, decision: 'approve' | 'deny', extra: R
 
 let socket: WebSocket | null = null;
 let backoff = 500;
+/** Set while the feed is closed on purpose (hidden tab, gone board); stops the reconnect loop. */
+let parked = false;
+let hiddenTimer: ReturnType<typeof setTimeout> | undefined;
 
 function connect(): void {
+  parked = false;
   setConn('connecting', 'Connecting');
   const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
-  socket = new WebSocket(`${scheme}://${location.host}${apiBase}/ws`);
-  socket.addEventListener('open', () => {
+  const ws = new WebSocket(`${scheme}://${location.host}${apiBase}/ws`);
+  socket = ws;
+  ws.addEventListener('open', () => {
     backoff = 500;
     setConn('live', 'Live');
   });
-  socket.addEventListener('message', (event) => {
+  ws.addEventListener('message', (event) => {
     if (typeof event.data !== 'string' || event.data === 'pong') return;
     receive(JSON.parse(event.data) as ServerMessage);
   });
-  socket.addEventListener('close', () => {
+  ws.addEventListener('close', (event) => {
+    if (socket !== ws) return;
+    socket = null;
+    if (event.code === CLOSE_BOARD_GONE) {
+      parked = true;
+      forgetBoard(boardId);
+      // Arrived without a board in the address: quietly start a new one instead of a dead end.
+      if (openedFromMemory && !state) return void openNewBoardHere();
+      showNotice(
+        'This board no longer exists. Unused boards are deleted after 7 days without activity, and new ones start empty.',
+        true,
+      );
+      return;
+    }
+    if (event.code === CLOSE_TOO_MANY_VIEWS) {
+      parked = true;
+      showNotice('Too many dispatcher views are open on this board. Close one of them, then reload this page.', false);
+      return;
+    }
+    if (parked) return;
     setConn('offline', 'Reconnecting');
-    setTimeout(connect, backoff);
+    setTimeout(() => !parked && !socket && connect(), backoff);
     backoff = Math.min(backoff * 2, 10_000);
   });
 }
+
+// A hidden tab lets go of the board after a while; the scenario pauses when nobody is watching.
+document.addEventListener('visibilitychange', () => {
+  clearTimeout(hiddenTimer);
+  if (document.hidden) {
+    hiddenTimer = setTimeout(() => {
+      if (!socket) return;
+      parked = true;
+      socket.close(1000, 'tab hidden');
+      setConn('offline', 'Paused');
+    }, HIDDEN_DISCONNECT_MS);
+  } else if (parked && boardId && ui.notice.hidden) {
+    connect();
+  }
+});
 
 function setConn(kind: string, text: string): void {
   ui.conn.dataset.state = kind;
@@ -169,6 +279,10 @@ function render(): void {
   renderAudit();
   ui.scenario.textContent = state.scenario.running ? 'Stop scenario' : 'Start scenario';
   ui.scenario.setAttribute('aria-pressed', String(state.scenario.running));
+  ui.scenario.title =
+    state.scenario.pausedFor === 'idle'
+      ? 'The scenario paused after a stretch without activity. Start it again to continue.'
+      : 'Generated calls pause while no dispatcher view is open.';
 }
 
 function renderQueue(s: BoardState): void {
@@ -552,4 +666,4 @@ function tickClocks(): void {
 
 setInterval(tickClocks, 1000);
 setInterval(() => socket?.readyState === WebSocket.OPEN && socket.send('ping'), 25_000);
-connect();
+start();
