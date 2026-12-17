@@ -17,11 +17,12 @@ const COMMON: Record<string, string> = {
 
 export const PAGE_CSP = [
   "default-src 'self'",
-  "script-src 'self'",
+  // Cloudflare Web Analytics is switched on for the hardenwallace.dev zone and injects its beacon.
+  "script-src 'self' https://static.cloudflareinsights.com",
   "style-src 'self'",
   "img-src 'self' data:",
   // 'self' covers same-origin WebSockets in current browsers; the live host is listed for older ones.
-  `connect-src 'self' wss://${new URL(CANONICAL_ORIGIN).host}`,
+  `connect-src 'self' https://cloudflareinsights.com wss://${new URL(CANONICAL_ORIGIN).host}`,
   "font-src 'self'",
   "object-src 'none'",
   "base-uri 'none'",
