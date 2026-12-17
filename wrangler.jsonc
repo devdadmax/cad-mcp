@@ -35,7 +35,7 @@
     // Seconds a proposal waits for a dispatcher before it expires.
     "PROPOSAL_TTL_SECONDS": "300",
     // MCP requests per minute per client address, per board.
-    "MCP_RATE_LIMIT_PER_MINUTE": "120",
+    "MCP_RATE_LIMIT_PER_MINUTE": "60",
     // Real milliseconds per simulated minute; controls how fast units travel and clear.
     "SIM_MS_PER_MINUTE": "4000",
     // Average seconds between generated calls while a scenario runs.
